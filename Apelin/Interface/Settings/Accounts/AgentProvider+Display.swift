@@ -62,7 +62,22 @@ extension AgentSignInField {
         case .apiKey: String(localized: "API Key")
         case .baseURL: String(localized: "Base URL")
         case .defaultModel: String(localized: "Model")
+        case .apiProtocol: String(localized: "API Protocol")
         case .callbackURL: String(localized: "Redirect Address")
         }
+    }
+}
+
+extension OpenAICompatibleProtocol {
+    var title: String {
+        switch self {
+        case .chatCompletions: String(localized: "Chat Completions")
+        case .responses: String(localized: "Responses")
+        }
+    }
+
+    /// The label for a value a sign-in form was offered, falling back to the raw value.
+    static func title(of rawValue: String) -> String {
+        OpenAICompatibleProtocol(rawValue: rawValue)?.title ?? rawValue
     }
 }

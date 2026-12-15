@@ -13,10 +13,18 @@ final class ProviderKeyFormController: FormTableController {
         }
     }
 
+    /// Every field the provider asks for, in form order, minus the model (chosen after sign-in).
     private let keys: [SignInProgress.KeyField]
     private let alternatives: [AgentSignInMethod]
     private let initialValues: [String: String]
     private var fields: [AgentSignInField: UITextField] = [:]
+    /// Fields shown as a picker rather than a text field, with the values it offers.
+    private var pickers: [AgentSignInField: [String]] = [:]
+    private var selection: [AgentSignInField: String] = [:]
+
+    private var textKeys: [SignInProgress.KeyField] {
+        keys.filter { pickers[$0.field] == nil }
+    }
 
     @objc dynamic lazy var submitItem = UIBarButtonItem.text(String(localized: "Fetch Models")) { [weak self] in self?.submit() }.then {
         $0.tintColor = .tintColor
@@ -28,6 +36,12 @@ final class ProviderKeyFormController: FormTableController {
         self.alternatives = alternatives
         self.initialValues = initialValues
         super.init()
+        for key in self.keys {
+            guard let choices = key.choices, !choices.isEmpty else { continue }
+            pickers[key.field] = choices
+            let saved = initialValues[key.field.rawValue] ?? key.defaultValue
+            selection[key.field] = saved.flatMap { choices.contains($0) ? $0 : nil } ?? choices.first
+        }
     }
 
     override func viewDidLoad() {
@@ -35,12 +49,26 @@ final class ProviderKeyFormController: FormTableController {
         tableView.keyboardDismissMode = .interactive
         tableView.rowHeight = UITableView.automaticDimension
         tableView.estimatedRowHeight = 52
-        var sections: [FormSection] = keys.enumerated().map { index, key in
-            let field = UITextField.formField(
+        render(animatingDifferences: false)
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        if !isSubmitting, let first = textKeys.first {
+            fields[first.field]?.becomeFirstResponder()
+        }
+    }
+
+    private func render(animatingDifferences: Bool) {
+        var sections: [FormSection] = keys.map { key in
+            guard pickers[key.field] == nil else { return pickerSection(for: key) }
+            let index = textKeys.firstIndex { $0.field == key.field } ?? 0
+            // Reuse the field across renders so a protocol change keeps what was typed.
+            let field = fields[key.field] ?? UITextField.formField(
                 placeholder: key.placeholder ?? (key.required ? key.field.title : String(localized: "\(key.field.title) (Optional)")),
                 accessibilityLabel: key.field.title, text: initialValues[key.field.rawValue] ?? key.defaultValue,
                 secure: key.secure, keyboard: key.field == .baseURL ? .URL : .asciiCapable,
-                contentType: key.field == .baseURL ? .URL : nil, returnKey: index == keys.count - 1 ? .go : .next,
+                contentType: key.field == .baseURL ? .URL : nil, returnKey: index == textKeys.count - 1 ? .go : .next,
                 onChange: { [weak self] in self?.updateSubmit() }, onReturn: { [weak self] in self?.advance(from: index) },
             )
             fields[key.field] = field
@@ -58,19 +86,44 @@ final class ProviderKeyFormController: FormTableController {
             }))
         }
         updateSubmit()
-        apply(sections, animatingDifferences: false)
+        apply(sections, animatingDifferences: animatingDifferences)
     }
 
-    override func viewDidAppear(_ animated: Bool) {
-        super.viewDidAppear(animated)
-        if !isSubmitting, let first = keys.first {
-            fields[first.field]?.becomeFirstResponder()
+    /// A field with a fixed set of values, shown as a row that opens the list on tap.
+    private func pickerSection(for key: SignInProgress.KeyField) -> FormSection {
+        let value = selection[key.field].map(OpenAICompatibleProtocol.title(of:)) ?? key.field.title
+        return FormSection("field.\(key.field.rawValue)", header: key.field.title, rows: [
+            .value(
+                "field.\(key.field.rawValue).value", title: value, accessory: .disclosureIndicator,
+                a11y: FormAccessibility(label: key.field.title, value: value, traits: .button),
+                onSelect: { [weak self] in self?.choose(key) },
+            ),
+        ])
+    }
+
+    private func choose(_ key: SignInProgress.KeyField) {
+        guard !isSubmitting, let choices = pickers[key.field] else { return }
+        let sheet = UIAlertController(title: key.field.title, message: nil, preferredStyle: .actionSheet)
+        for choice in choices {
+            let title = OpenAICompatibleProtocol.title(of: choice) + (choice == selection[key.field] ? " ✓" : "")
+            sheet.addAction(UIAlertAction(title: title, style: .default) { [weak self] _ in
+                guard let self else { return }
+                self.selection[key.field] = choice
+                self.render(animatingDifferences: false)
+            })
         }
+        sheet.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
+        if let popover = sheet.popoverPresentationController {
+            popover.sourceView = tableView
+            popover.sourceRect = CGRect(x: tableView.bounds.midX, y: tableView.bounds.midY, width: 1, height: 1)
+            popover.permittedArrowDirections = []
+        }
+        present(sheet, animated: true)
     }
 
     private var values: [AgentSignInField: String] {
         // Preserve saved defaultModel while editing key/endpoint fields.
-        var result: [AgentSignInField: String] = [:]
+        var result = selection
         if let defaultModel = initialValues[AgentSignInField.defaultModel.rawValue] {
             result[.defaultModel] = defaultModel
         }
@@ -78,7 +131,11 @@ final class ProviderKeyFormController: FormTableController {
     }
 
     @objc private dynamic var isReady: Bool {
-        keys.allSatisfy { !$0.required || !(fields[$0.field]?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        keys.allSatisfy { key in
+            pickers[key.field] != nil
+                ? selection[key.field] != nil
+                : !key.required || !(fields[key.field]?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
     }
 
     @objc private dynamic func updateSubmit() {
@@ -87,8 +144,8 @@ final class ProviderKeyFormController: FormTableController {
     }
 
     @objc private dynamic func advance(from index: Int) {
-        if index + 1 < keys.count {
-            fields[keys[index + 1].field]?.becomeFirstResponder()
+        if index + 1 < textKeys.count {
+            fields[textKeys[index + 1].field]?.becomeFirstResponder()
         } else {
             submit()
         }

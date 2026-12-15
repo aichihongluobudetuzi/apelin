@@ -68,6 +68,8 @@ struct KeyField: Sendable, Equatable {
     var field: AgentSignInField
     var required: Bool
     var defaultValue, placeholder: String?
+    /// Offered values for a field the form shows as a picker instead of a text field.
+    var choices: [String]?
     var secure: Bool {
         field == .apiKey
     }
@@ -88,7 +90,12 @@ enum SignInKeyForms {
         Form(provider: .openCodeGo, fields: [KeyField(field: .apiKey, required: true, placeholder: "oc_sk_…"), KeyField(field: .defaultModel, required: false, placeholder: "glm-5.3")]),
         Form(provider: .openCodeZen, fields: [KeyField(field: .apiKey, required: true, placeholder: "oc_sk_…"), KeyField(field: .defaultModel, required: false, placeholder: "claude-sonnet-5")]),
         Form(provider: .openRouter, fields: [KeyField(field: .apiKey, required: true, placeholder: "sk-or-v1-…"), KeyField(field: .defaultModel, required: false, placeholder: "anthropic/claude-sonnet-5")]),
-        Form(provider: .openAICompatible, fields: [KeyField(field: .apiKey, required: true), KeyField(field: .baseURL, required: true, placeholder: "https://…"), KeyField(field: .defaultModel, required: true)]),
+        Form(provider: .openAICompatible, fields: [
+            KeyField(field: .apiKey, required: true),
+            KeyField(field: .baseURL, required: true, placeholder: "https://…"),
+            KeyField(field: .apiProtocol, required: false, defaultValue: OpenAICompatibleProtocol.fallback.rawValue, choices: OpenAICompatibleProtocol.allCases.map(\.rawValue)),
+            KeyField(field: .defaultModel, required: true),
+        ]),
     ]
 
     static func fields(for provider: AgentProvider) -> [KeyField]? {

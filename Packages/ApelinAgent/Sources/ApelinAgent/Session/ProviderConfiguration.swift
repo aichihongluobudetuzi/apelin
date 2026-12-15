@@ -92,6 +92,9 @@ enum ProviderRegistration {
             await APIRegistry.shared.register(OpenAICompletionsProvider(), scope: model.provider)
             return ResolvedAuth(model: model, modelLabel: "\(model.name) from DeepSeek", authResolver: { _, _ in ResolvedProviderAuth(token: credentials.access, scheme: .bearer) })
         }
+        if CredentialProviderID.isOpenAICompatible(storeID), DeepSeekProvider.protocol(in: credentials) == .responses {
+            return try await responsesEndpoint(credentials: credentials, modelOverride: modelOverride)
+        }
         let registered: ResolvedAuth? = if CredentialProviderID.endpointNumber(storeID) != nil {
             // Register numbered endpoints through kwwk's single openai-compatible slot; bind key below.
             try await registerStored(
@@ -111,6 +114,36 @@ enum ProviderRegistration {
             authResolver: { _, _ in ResolvedProviderAuth(token: credentials.access, scheme: .bearer) },
             providerSlots: resolved.providerSlots,
             authResolvers: resolved.authResolvers,
+        )
+    }
+
+    /// Registers kwwk's Responses transport for an endpoint whose credentials chose it: kwwk's own
+    /// openai-compatible form always registers Chat Completions, so the choice is honoured here.
+    private static func responsesEndpoint(credentials: OAuthCredentials, modelOverride: String?) async throws -> ResolvedAuth {
+        guard let baseURL = DeepSeekProvider.extra("baseUrl", in: credentials) else {
+            throw AuthResolveError.unsupportedProvider("openai-compatible (missing baseUrl)")
+        }
+        let storedModel = DeepSeekProvider.extra("defaultModel", in: credentials)
+        guard let modelID = modelOverride ?? storedModel else {
+            throw AuthResolveError.unsupportedProvider("openai-compatible (missing defaultModel)")
+        }
+        // No WebSocket: a third-party endpoint is not expected to serve the Responses socket.
+        await APIRegistry.shared.register(OpenAIResponsesProvider(webSocketClient: nil, defaultAPIKey: credentials.access), scope: "openai-compatible")
+        let model = Model(
+            id: modelID,
+            name: modelID,
+            api: "openai-responses",
+            provider: "openai-compatible",
+            baseURL: baseURL,
+            input: [.text, .image],
+            contextWindow: 131_072,
+            maxTokens: 32_000,
+        )
+        return ResolvedAuth(
+            model: model,
+            modelLabel: "\(modelID) · \(baseURL)",
+            // Bind the key per resolution, as the Chat Completions slot does.
+            authResolver: { _, _ in ResolvedProviderAuth(token: credentials.access, scheme: .bearer) },
         )
     }
 }
@@ -138,5 +171,10 @@ enum DeepSeekProvider {
     static func extra(_ key: String, in credentials: OAuthCredentials) -> String? {
         guard case let .string(value)? = credentials.extras[key], !value.isEmpty else { return nil }
         return value
+    }
+
+    /// The OpenAI-compatible wire protocol the endpoint's credentials chose, Chat Completions when unset.
+    static func `protocol`(in credentials: OAuthCredentials) -> OpenAICompatibleProtocol {
+        OpenAICompatibleProtocol.stored(rawValue: extra(OpenAICompatibleProtocol.extraKey, in: credentials))
     }
 }

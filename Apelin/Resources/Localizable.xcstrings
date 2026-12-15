@@ -1,6 +1,14 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "API Protocol" : {
+      "extractionState" : "manual",
+      "shouldTranslate" : false
+    },
+    "Chat Completions" : {
+      "extractionState" : "manual",
+      "shouldTranslate" : false
+    },
     "From an earlier setup. Set it up again to add otool and ar." : {
       "localizations" : {
         "ar" : {
@@ -380,6 +388,10 @@
           }
         }
       }
+    },
+    "Responses" : {
+      "extractionState" : "manual",
+      "shouldTranslate" : false
     },
     "Sign in with your Raccoon account in the browser." : {
       "localizations" : {
