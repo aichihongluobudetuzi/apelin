@@ -1,0 +1,28 @@
+name: Publish built Apelin packages
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    runs-on: xcode-27
+    steps:
+      - name: Download successful build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: apelin-604e1a2adb1780f0a0a1d899c8cdd241a8324255
+          path: build/Packages
+          run-id: 49980437913
+          github-token: ${{ github.token }}
+      - name: Publish public prerelease assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="apelin-build-49980437913"
+          gh release create "$tag" --target "${{ github.event.pull_request.head.sha || github.sha }}" --prerelease --title "Apelin build 49980437913" --notes "Built from fork after synchronizing upstream Apelin main." build/Packages/*.deb
