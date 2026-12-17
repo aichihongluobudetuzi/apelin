@@ -1,6 +1,7 @@
 name: Publish fixed Apelin packages
 
 on:
+  pull_request:
   workflow_dispatch:
 
 permissions:
