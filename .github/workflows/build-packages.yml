@@ -1,6 +1,7 @@
 name: Build Apelin packages
 
 on:
+  pull_request:
   workflow_dispatch:
 
 permissions:
