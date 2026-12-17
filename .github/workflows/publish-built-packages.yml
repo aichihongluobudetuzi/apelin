@@ -25,4 +25,4 @@ jobs:
         run: |
           set -euo pipefail
           tag="apelin-build-49980437913"
-          gh release create "$tag" --target "${{ github.event.pull_request.head.sha || github.sha }}" --prerelease --title "Apelin build 49980437913" --notes "Built from fork after synchronizing upstream Apelin main." build/Packages/*.deb
+          gh release create "$tag" --repo aichihongluobudetuzi/apelin --target "f1669f99a12e2d38ebf0465f9b1d3b986abb2c9b" --prerelease --title "Apelin build 49980437913" --notes "Built from fork after synchronizing upstream Apelin main." build/Packages/*.deb
