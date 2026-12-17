@@ -18,6 +18,8 @@ final class ProviderKeyFormController: FormTableController {
     private let alternatives: [AgentSignInMethod]
     private let initialValues: [String: String]
     private var fields: [AgentSignInField: UITextField] = [:]
+    /// Keep the wrapper cell with its field when the form is re-rendered.
+    private var fieldCells: [AgentSignInField: UITableViewCell] = [:]
     /// Fields shown as a picker rather than a text field, with the values it offers.
     private var pickers: [AgentSignInField: [String]] = [:]
     private var selection: [AgentSignInField: String] = [:]
@@ -63,7 +65,7 @@ final class ProviderKeyFormController: FormTableController {
         var sections: [FormSection] = keys.map { key in
             guard pickers[key.field] == nil else { return pickerSection(for: key) }
             let index = textKeys.firstIndex { $0.field == key.field } ?? 0
-            // Reuse the field across renders so a protocol change keeps what was typed.
+            // Reuse the field and its wrapper cell across renders so a protocol change keeps both the text and its table attachment.
             let field = fields[key.field] ?? UITextField.formField(
                 placeholder: key.placeholder ?? (key.required ? key.field.title : String(localized: "\(key.field.title) (Optional)")),
                 accessibilityLabel: key.field.title, text: initialValues[key.field.rawValue] ?? key.defaultValue,
@@ -72,8 +74,10 @@ final class ProviderKeyFormController: FormTableController {
                 onChange: { [weak self] in self?.updateSubmit() }, onReturn: { [weak self] in self?.advance(from: index) },
             )
             fields[key.field] = field
+            let cell = fieldCells[key.field] ?? UITableViewCell.formField(field)
+            fieldCells[key.field] = cell
             return FormSection("field.\(key.field.rawValue)", header: key.field.title, rows: [
-                .view("field.\(key.field.rawValue)", cell: .formField(field)) { [weak field] in field?.becomeFirstResponder() },
+                .view("field.\(key.field.rawValue)", cell: cell) { [weak field] in field?.becomeFirstResponder() },
             ])
         }
         if !alternatives.isEmpty {
