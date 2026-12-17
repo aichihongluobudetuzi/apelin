@@ -1,0 +1,27 @@
+name: Publish fixed Apelin packages
+
+on:
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    runs-on: xcode-27
+    steps:
+      - name: Download fixed build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: apelin-df166c7b8f545ae9cf7e9235ff1d784635ed9df9
+          path: build/Packages
+          run-id: 49990474904
+          github-token: ${{ github.token }}
+      - name: Publish fixed packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="apelin-build-fixed-5feb1ec"
+          gh release create "$tag" --repo aichihongluobudetuzi/apelin --target "5feb1ecf8bfdf95e913ac04c2a8c711bf639b957" --prerelease --title "Apelin build fixed 5feb1ec" --notes "Includes the Responses form input fix." build/Packages/*.deb
