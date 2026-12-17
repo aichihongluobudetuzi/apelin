@@ -18,6 +18,7 @@ final class ProviderKeyFormController: FormTableController {
     private let alternatives: [AgentSignInMethod]
     private let initialValues: [String: String]
     private var fields: [AgentSignInField: UITextField] = [:]
+    private var fieldCells: [AgentSignInField: UITableViewCell] = [:]
     /// Fields shown as a picker rather than a text field, with the values it offers.
     private var pickers: [AgentSignInField: [String]] = [:]
     private var selection: [AgentSignInField: String] = [:]
@@ -72,8 +73,10 @@ final class ProviderKeyFormController: FormTableController {
                 onChange: { [weak self] in self?.updateSubmit() }, onReturn: { [weak self] in self?.advance(from: index) },
             )
             fields[key.field] = field
+            let cell = fieldCells[key.field] ?? UITableViewCell.formField(field)
+            fieldCells[key.field] = cell
             return FormSection("field.\(key.field.rawValue)", header: key.field.title, rows: [
-                .view("field.\(key.field.rawValue)", cell: .formField(field)) { [weak field] in field?.becomeFirstResponder() },
+                .view("field.\(key.field.rawValue)", cell: cell) { [weak field] in field?.becomeFirstResponder() },
             ])
         }
         if !alternatives.isEmpty {
