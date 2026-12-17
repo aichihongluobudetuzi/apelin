@@ -30,12 +30,11 @@ enum ProviderKeyVerification {
                         default: false
                         }
                     }
-                    // Some Responses-compatible relays use a provider-specific terminal
-                    // status that kwwk maps more conservatively than Chat Completions.
-                    // A non-error response containing text/thinking is still proof that
-                    // the key, endpoint, protocol, and model are usable.
+                    // A larger budget lets reasoning-heavy Responses models return a
+                    // visible answer. Keep terminal-state validation strict: partial
+                    // output followed by cancellation or a provider error is not success.
                     let acceptedStop = response.stopReason == .stop || response.stopReason == .length
-                    guard hasContent && (acceptedStop || resolved.model.api == "openai-responses" && response.stopReason != .error) else {
+                    guard acceptedStop && hasContent else {
                         throw ApelinError(.unavailable, "The provider returned no response.")
                     }
                 } onCancel: {
