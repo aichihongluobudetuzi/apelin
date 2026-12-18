@@ -42,7 +42,7 @@ enum ProjectActions {
         }
         return [
             UIAction(title: String(localized: "Open in iGhostVT"), image: UIImage(systemName: "terminal")) { _ in openFolder("ighostvt") },
-            UIAction(title: String(localized: "Open in Fila"), image: UIImage(systemName: "folder")) { _ in openFolder("fila") },
+            UIAction(title: String(localized: "Open in Fila").replacingOccurrences(of: "Fila", with: "Filza"), image: UIImage(systemName: "folder")) { _ in openFolder("filza") },
         ]
     }
 
@@ -87,13 +87,17 @@ enum ProjectActions {
     }
 
     private static func open(_ path: String, in scheme: String, from presenter: UIViewController) {
-        var components = URLComponents()
-        components.scheme = scheme
-        components.host = scheme == "fila" ? "open" : "new"
-        components.queryItems = scheme == "fila"
-            ? [URLQueryItem(name: "path", value: path), URLQueryItem(name: "tab", value: "new")]
-            : [URLQueryItem(name: "directory", value: path)]
-        guard let url = components.url else { return }
+        let url: URL?
+        if scheme == "filza" {
+            url = FilzaURL.viewURL(for: path)
+        } else {
+            var components = URLComponents()
+            components.scheme = scheme
+            components.host = "new"
+            components.queryItems = [URLQueryItem(name: "directory", value: path)]
+            url = components.url
+        }
+        guard let url else { return }
         UIApplication.shared.open(url) { [weak presenter] opened in
             if !opened {
                 presenter?.presentNotice(title: "Unable to Open App", message: String(localized: "Install or update the required app with your preferred package manager, then try again."))

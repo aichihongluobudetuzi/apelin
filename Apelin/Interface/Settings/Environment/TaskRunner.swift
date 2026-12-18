@@ -83,7 +83,7 @@ enum TaskRunner {
         anchor: @escaping () -> UIBarButtonItem, onRemove: @escaping () -> Void,
     ) -> [UIMenuElement] {
         [
-            UIAction(title: String(localized: "Show in Fila"), image: UIImage(systemName: "folder")) { [weak presenter] _ in presenter?.revealInFila(path: path) },
+            UIAction(title: String(localized: "Show in Fila").replacingOccurrences(of: "Fila", with: "Filza"), image: UIImage(systemName: "folder")) { [weak presenter] _ in presenter?.revealInFilza(path: path) },
             UIAction(title: String(localized: "Export…"), image: UIImage(systemName: "square.and.arrow.up")) { [weak presenter] _ in
                 guard let presenter else { return }
                 TransferExporter.confirmAndExport(kind: kind, id: id, name: name, from: presenter, anchor: anchor())
@@ -149,7 +149,7 @@ class CatalogListController: FormTableController {
         catalogRowHeight
     }
 
-    override func traitCollectionDidChange(_ previous: UITraitCollection?) {
+    @objc dynamic func traitCollectionDidChange(_ previous: UITraitCollection?) {
         super.traitCollectionDidChange(previous)
         if previous?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
             reloadDynamicType()

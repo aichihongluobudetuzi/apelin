@@ -18,7 +18,7 @@ extension AgentProvider {
         case .workBuddyAI: (String(localized: "WorkBuddy AI"), "ProviderWorkBuddyAI", String(localized: "Sign in to WorkBuddy AI with your CodeBuddy international plan."))
         case .trae: (String(localized: "Trae CN"), "ProviderTrae", String(localized: "Sign in with your Trae CN account in the browser."))
         case .traeIntl: (String(localized: "Trae"), "ProviderTrae", String(localized: "Sign in with your Trae account in the browser."))
-        case .raccoon: (String(localized: "Raccoon"), "ProviderRaccoon", String(localized: "Sign in with your Raccoon account in the browser."))
+        case .raccoon: (String(localized: "Raccoon"), "ProviderRaccoon", String(localized: "Sign in with your Raccoon account."))
         case .kimiCoding: (String(localized: "Kimi For Coding"), "ProviderKimi", String(localized: "Sign in with your Kimi coding plan."))
         case .kimiCodingGlobal: (String(localized: "Kimi For Coding Global"), "ProviderKimi", String(localized: "Sign in with your kimi.ai coding plan."))
         case .xai: (String(localized: "Grok"), "ProviderGrok", String(localized: "Sign in with your SuperGrok or X Premium subscription."))
@@ -63,7 +63,15 @@ extension AgentSignInField {
         case .apiKey: String(localized: "API Key")
         case .baseURL: String(localized: "Base URL")
         case .defaultModel: String(localized: "Model")
-        case .apiProtocol: String(localized: "API Protocol")
+        case .apiProtocol:
+            let language = Locale.preferredLanguages.first ?? "en"
+            if language.hasPrefix("zh-Hant") || language.hasPrefix("zh-TW") || language.hasPrefix("zh-HK") {
+                return "API 協定"
+            }
+            if language.hasPrefix("zh") {
+                return "API 协议"
+            }
+            return String(localized: "API Protocol")
         case .callbackURL: String(localized: "Redirect Address")
         }
     }
