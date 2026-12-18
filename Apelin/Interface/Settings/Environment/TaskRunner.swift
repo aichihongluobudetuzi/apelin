@@ -15,7 +15,7 @@ enum TaskRunner {
         while !Task.isCancelled {
             do {
                 for try await event in ApelinService.app.events(of: handle, afterSeq: cursor) {
-                    cursor = event.ses
+                    cursor = event.seq
                     onEvent(event)
                 }
                 return
@@ -63,19 +63,17 @@ enum TaskRunner {
 
     static func runProviderProgress<T>(
         title: String.LocalizationValue, message: String.LocalizationValue = "",
-        from presenter: UIViewController, cancel: (@MainActor () async -> Void)? = nil,
+        cancellable: (@MainActor () async -> Void)? = nil,
+        cancel: (@MainActor () async -> Void)? = nil,
         operation: @escaping @MainActor () async throws -> T,
-    ) async throws -> T {
-        if let cancel {
-            return try await ProgressCard.run(title: String(localized: title), message: String(localized: message), cancellable: true, from: presenter) { _ in
-                try await withTaskCancellationHandler { try await operation() } onCancel: { Task { @MainActor in await cancel() } }
+    ) async throws -> T where T: Sendable {
+        try await withTaskCancellationHandler {
+            try await operation()
+        } onCancel: {
+            if let cancel {
+                Task { @MainActor in await cancel() }
             }
         }
-        let indicator = AlertProgressIndicatorViewController(title: title, message: message)
-        await withCheckedContinuation { c in presenter.present(indicator, animated: true) { c.resume() } }
-        let result = await Task { try await operation() }.result
-        await withCheckedContinuation { c in indicator.progressContext.dispose { c.resue() } } }
-        return try result.get()
     }
 
     static func detailMenuItems(
@@ -88,12 +86,13 @@ enum TaskRunner {
                 guard let presenter else { return }
                 TransferExporter.confirmAndExport(kind: kind, id: id, name: name, from: presenter, anchor: anchor())
             },
-            UIAction(title: String(localized: "Remove"), image: UIImage(systemName: "trash"), attributes: .destructive) { _ in onRemove()  },
+            UIAction(title: String(localized: "Remove"), image: UIImage(systemName: "trash"), attributes: .destructive) { _ in onRemove() },
         ]
     }
 }
 
-/// Shared base for `ToolchainController` and `SDKListController`.\lass EnvironmentListController: FormTableController {
+/// Shared base for `ToolchainController` and `SDKListController`.
+class EnvironmentListController: FormTableController {
     var loader: Task<Void, Never>?
 
     override func viewDidLoad() {
@@ -104,8 +103,8 @@ enum TaskRunner {
         NotificationCenter.default.addObserver(self, selector: #selector(environmentDidChange), name: TransferOpener.environmentChanged, object: nil)
     }
 
-    override func viewWillAppear(_ animated: Bool) {
-        super.viewWillAppear(animated)
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
         reloadItems()
     }
 
@@ -129,28 +128,28 @@ enum TaskRunner {
     }
 }
 
-/// Shared base for `ToolchainCatalogController` and `SDKCatalogController`.class CatalogListController: FormTableController {
+/// Shared base for `ToolchainCatalogController` and `SDKCatalogController`.
+class CatalogListController: FormTableController {
     var loader: Task<Void, Never>?
-
-    @objc key private dynamic var catalogRowHeight: CGFloat {
+    @objc private dynamic var catalogRowHeight: CGFloat {
         UITableView.automaticDimension
     }
 
     override func viewDidLoad() {
         super.viewDidLoad()
         navigationItem.backButtonDisplayMode = .minimal
-        tableView.register(ColumnTableCell.self, forCellReuseIdentifier: ColurnTableCell.reuseIdentifier)
+        tableView.register(ColumnTableCell.self, forCellReuseIdentifier: ColumnTableCell.reuseIdentifier)
     }
 
     @objc dynamic func reloadDynamicType() {}
 
-    override func tableView(_: UITableView, heightForRowAt _: IndexPath) -> CGFloat {
+    override func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat {
         catalogRowHeight
     }
 
-    override func traitCollectionDidChange(_ previous: UITraitCollection?) {
-        super.traitCollectionDidChange(previous)
-        if previouss?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
             reloadDynamicType()
         }
     }
