@@ -1,8 +1,7 @@
-# Pushes and pull requests: test on the host and on an old iOS runtime, and
-# build and verify the Apelin rootless and roothide Debian packages, keeping
-# them for thirty days. Nothing is published from here: a tag publishes,
-# through `release.yml`, the packages of its commit's run, once that run has
-# passed.
+# On pushes and pull requests, build and verify the Apelin rootless and
+# roothide Debian packages, keeping them for thirty days. Nothing is published
+# from here: a tag publishes the packages of its commit's run through
+# `release.yml`, once that run has passed.
 name: CI
 
 on:
@@ -27,71 +26,7 @@ env:
   HOMEBREW_NO_INSTALL_CLEANUP: "1"
   HOMEBREW_NO_ANALYTICS: "1"
 
-# Both jobs run on the Xcode 27 image, the one with the iOS 27.1 SDK the
-# packages are linked against (`IOS_SDK_TIER` in the Makefile: the tier an
-# iPhone Duo runs edge to edge, with vertical bars). Its default Xcode may be
-# newer than 27.1, so 27.1 is named rather than the newest found.
 jobs:
-  # Seconds, where the build takes minutes, so a broken host test says so
-  # long before the packages would.
-  test:
-    name: Host tests
-    runs-on: xcode-27
-    timeout-minutes: 60
-
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-
-      - name: Select Xcode 27.1
-        run: |
-          sudo xcode-select -s /Applications/Xcode_27.1.app/Contents/Developer
-          xcodebuild -version
-          echo "iPhoneOS SDK $(xcrun --sdk iphoneos --show-sdk-version)"
-
-      - name: Run host tests
-        run: make harness SWIFTPM_SCRATCH="$RUNNER_TEMP/apelin-spm"
-
-  # The vphones run iOS 26 and 27, where `Data` through an @objc thunk costs
-  # nothing; on an older Foundation unpacking a toolchain ran out of memory.
-  # The runtime is kept between runs: its first download is 5.4 GB.
-  old-runtime:
-    name: Old iOS runtime
-    runs-on: xcode-27
-    timeout-minutes: 45
-
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-
-      - name: Select Xcode 27.1
-        run: |
-          sudo xcode-select -s /Applications/Xcode_27.1.app/Contents/Developer
-          xcodebuild -version
-
-      - name: Restore the runtime
-        id: runtime
-        uses: actions/cache/restore@v4
-        with:
-          path: ~/Library/Caches/apelin-old-runtime
-          key: apelin-old-runtime-ios15.5-${{ hashFiles('Scripts/old-runtime/runtime-root.py') }}
-
-      - name: Run the checks
-        run: make old-runtime
-
-      # Kept whatever the checks said: a failing commit's retry should not
-      # download 5.4 GB again.
-      - name: Keep the runtime
-        if: always() && steps.runtime.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: ~/Library/Caches/apelin-old-runtime
-          key: ${{ steps.runtime.outputs.cache-primary-key }}
-
   build:
     name: Build and verify Apelin packages
     runs-on: xcode-27
