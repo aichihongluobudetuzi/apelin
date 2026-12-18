@@ -1,24 +1,12 @@
-# Tag vX.Y.Z → the packages CI built for the tagged commit, published.
+# Tag vX.Y.Z → the two Apelin packages CI built for that commit, published.
 #
-# Nothing is tested or compiled here. The push of the commit to main ran
-# `ci.yml`: the host tests in one job and, beside them, the IDE's two
-# packages and every extension's compiled, packaged and verified in
-# another, kept as the artifact `apelin-<sha>`. The tag publishes that artifact, and only once that run
-# has succeeded: a failed test fails the run, and the release with it. What
-# ships is the file CI verified, not a second build of the same commit.
+# This workflow does not build packages. CI builds and verifies the rootless
+# and roothide Debian packages, then stores them as `apelin-<sha>` for thirty
+# days. The tag publishes exactly those two packages and their checksums.
 #
-# The commit says its version (`make set-version`, the release notes, then
-# the tag), and the IDE's packages CI built are named for it: when they are
-# not named for the tag, nothing is published. Each extension keeps its own
-# id and version; the release carries exactly one roothide and one rootless
-# deb of each, and the assembler's corresponding-source archive beside its
-# debs (it is GPL-2.0), or nothing is published.
-#
-# The tag and the branch usually arrive together, so the run may not exist
-# yet when this starts, and it is waited for. A commit that never reached
-# main has no run: dispatch CI on the tag (`gh workflow run ci.yml
-# --ref vX.Y.Z`), which is also the way back once the artifact is past its
-# thirty days, and re-run this.
+# The tagged commit must have a successful CI run. If the tag starts before
+# that run exists, this workflow waits for it. A commit that never reached
+# main has no push run: dispatch CI on the tag, then re-run this workflow.
 
 name: Release
 
@@ -41,8 +29,7 @@ jobs:
       actions: read
     steps:
       - uses: actions/checkout@v4
-      # The newest run on the commit that a push or a dispatch started; a pull
-      # request's run names its packages for the merge commit, not this one.
+      # Use the successful CI artifact for this exact tagged commit.
       - name: Wait for CI on the tagged commit
         id: ci
         env:
@@ -74,45 +61,22 @@ jobs:
           path: build/Packages/
           run-id: ${{ steps.ci.outputs.run }}
           github-token: ${{ github.token }}
-      # CI's list proves the transfer. The release's own list is written for
-      # exactly the files it carries (the IDE's named for the tag, each
-      # extension's for its own version), and a missing one fails here.
-      - name: Verify the packages and write the release checksums
+      - name: Verify the packages and write release checksums
         working-directory: build/Packages
         run: |
           set -euo pipefail
           sha256sum --check SHA256SUMS
           version="${GITHUB_REF_NAME#v}"
-          # one <glob>: the single file matching it, or an error.
-          one() {
-            local matches=($1)
-            if [ "${#matches[@]}" -ne 1 ] || [ ! -f "${matches[0]}" ]; then
-              echo "::error::expected exactly one $1 in CI's packages, found: ${matches[*]}" >&2
+          files=("wiki.qaq.apelin_${version}_iphoneos-arm64.deb"
+                 "wiki.qaq.apelin_${version}_iphoneos-arm64e.deb")
+          for file in "${files[@]}"; do
+            if [ ! -f "$file" ]; then
+              echo "::error::$file is missing from CI's packages"
               exit 1
             fi
-            echo "${matches[0]}"
-          }
-          files=("wiki.qaq.apelin_${version}_iphoneos-arm64e.deb"
-                 "wiki.qaq.apelin_${version}_iphoneos-arm64.deb")
-          for id in wiki.qaq.apelin.dev.app wiki.qaq.apelin.dev.tweak \
-                    wiki.qaq.apelin.dev.cli wiki.qaq.apelin.dev.preferences \
-                    wiki.qaq.apelin.agent-tools.disassembler wiki.qaq.apelin.agent-tools.assembler; do
-            for architecture in iphoneos-arm64e iphoneos-arm64; do
-              files+=("$(one "${id}_*_${architecture}.deb")")
-            done
-          done
-          # The assembler's corresponding source, for the version its debs carry.
-          assembler="$(one "wiki.qaq.apelin.agent-tools.assembler_*_iphoneos-arm64.deb")"
-          assembler_version="${assembler#wiki.qaq.apelin.agent-tools.assembler_}"
-          assembler_version="${assembler_version%_iphoneos-arm64.deb}"
-          files+=("$(one "wiki.qaq.apelin.agent-tools.assembler_${assembler_version}_source.tar.xz")")
-          files+=("Apelin_${version}_dSYMs.zip" "Apelin_${version}_Templates.tar.zst")
-          for file in "${files[@]}"; do
-            [ -f "$file" ] || { echo "::error::$file is missing from CI's packages"; exit 1; }
           done
           sha256sum "${files[@]}" > SHA256SUMS
           cat SHA256SUMS
-          # The publish step uploads this list, the IDE's debs first.
           printf 'build/Packages/%s\n' "${files[@]}" SHA256SUMS > "$RUNNER_TEMP/apelin-release-files"
       - name: Publish release
         env:
