@@ -21,6 +21,17 @@ func withTempDirAsync<T>(_ body: (URL) async throws -> T) async throws -> T {
 }
 
 final class ApelinCoreTests: XCTestCase {
+    func testFilzaViewURL() throws {
+        let path = "/var/mobile/Documents/My Folder/相机?#"
+        let url = try XCTUnwrap(FilzaURL.viewURL(for: path))
+        XCTAssertEqual(url.scheme, "filza")
+        XCTAssertEqual(url.host, "view")
+        XCTAssertEqual(url.path, path)
+        XCTAssertNil(URLComponents(url: url, resolvingAgainstBaseURL: false)?.query)
+        XCTAssertNil(FilzaURL.viewURL(for: "relative/path"))
+        XCTAssertNil(FilzaURL.viewURL(for: "/tmp/\u{0}file"))
+    }
+
     func testCanonicalPathProjectNameDataFolderAndJSONValue() throws {
         XCTAssertTrue(CanonicalPath.containsNUL("/tmp/a\u{0}b"))
         XCTAssertNil(CanonicalPath.resolve("/tmp\u{0}/x"))
