@@ -60,9 +60,9 @@ extension AgentSignInMethod {
 extension AgentSignInField {
     var title: String {
         switch self {
-        case .apiKey: String(localized: "API Key")
-        case .baseURL: String(localized: "Base URL")
-        case .defaultModel: String(localized: "Model")
+        case .apiKey: return String(localized: "API Key")
+        case .baseURL: return String(localized: "Base URL")
+        case .defaultModel: return String(localized: "Model")
         case .apiProtocol:
             let language = Locale.preferredLanguages.first ?? "en"
             if language.hasPrefix("zh-Hant") || language.hasPrefix("zh-TW") || language.hasPrefix("zh-HK") {
@@ -72,7 +72,7 @@ extension AgentSignInField {
                 return "API 协议"
             }
             return String(localized: "API Protocol")
-        case .callbackURL: String(localized: "Redirect Address")
+        case .callbackURL: return String(localized: "Redirect Address")
         }
     }
 }
