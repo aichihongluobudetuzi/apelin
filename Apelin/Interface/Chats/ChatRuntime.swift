@@ -20,6 +20,7 @@ final class ChatRuntime {
     @objc private(set) dynamic var isLoaded = false
     @objc private(set) dynamic var isReconciled = false
     private(set) var records: [UUID: ChatRecord] = [:]
+
     private let store = ChatStore(folder: .app)
     @objc private dynamic var revision = 0
     private var readers: [UUID: Task<Void, Never>] = [:]
@@ -45,8 +46,7 @@ final class ChatRuntime {
 
     @objc dynamic var viewedChat: UUID? {
         didSet {
-            guard let viewedChat, viewedChat != oldValue else { return }
-            records[viewedChat]?.summary.markRead() == true else { return }
+            guard let viewedChat, viewedChat != oldValue, records[viewedChat]?.summary.markRead() == true else { return }
             changed(viewedChat)
         }
     }
@@ -66,7 +66,7 @@ final class ChatRuntime {
         } catch { onError?(error) }
         for record in records.values where isUntouched(record) && record.summary.id != selected {
             try? await removeRecord(record.summary.id)
-            // Remove empty temporary folder left by Open in iGhostVT/Filza; rmdir skips non-empty ones.
+            // Remove empty temporary folder left by Open in iGhostVT/Fila; rmdir skips non-empty ones.
             if record.summary.projectName == nil {
                 rmdir(DataFolder.app.temporaryFolder(of: record.summary.id).path)
             }
@@ -202,7 +202,7 @@ final class ChatRuntime {
 
     func transcript(_ id: UUID) -> ChatTranscript {
         guard let record = records[id] else { return ChatTranscript() }
-        return transcripts.transcript(of: record, now: Date(), isFollowed: { readers[$0] != nil }, conversationTitle: { title(ofSession: $0) }) { [weak self] in
+        return transcripts.transcript(of: record, now: Date(), isFollowed: { readers[$0] != nil }, conversationTitle: { title(ofSession: $0) }) { [self] in
             attachment($0, in: id)
         }
     }
@@ -219,7 +219,7 @@ final class ChatRuntime {
         let url = URL(fileURLWithPath: path)
         guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
               size <= ComposerBehavior.maxAttachmentBytes, let data = try? Data(contentsOf: url) else { return nil }
-        let isText = item.mimeType.hasPrefix("text/") || UTType(mimetype: item.mimeType)?.conforms(to: .text) == true
+        let isText = item.mimeType.hasPrefix("text/") || UTType(mimeType: item.mimeType)?.conforms(to: .text) == true
         let file = ComposerAttachment(name: item.name, data: data, text: isText ? String(decoding: data.prefix(8192), as: UTF8.self) : nil, isImage: item.mimeType.hasPrefix("image/"))
         attachmentCache[path] = file
         return file
@@ -243,7 +243,7 @@ final class ChatRuntime {
         Task {
             do {
                 try await send(draft, to: id, as: pending)
-                pending.end(.success())
+                pending.end(.success(()))
             } catch {
                 if !pending.isWithdrawn {
                     takeBack(draft, from: id)
@@ -281,7 +281,7 @@ final class ChatRuntime {
         guard !pending.isWithdrawn else { throw CancellationError() }
         var descriptors: [OwnedDescriptor] = []
         var inputs: [AgentInputAttachment] = []
-        let staging = DataFolder.app.root.appendingPathComponent("Chat/Uploads/" + UUID().uuidString)
+        let staging = DataFolder.app.root.appendingPathComponent("Chats/Uploads/" + UUID().uuidString)
         if !draft.attachments.isEmpty {
             try DataFolder.app.makeLevels(to: staging)
         }
@@ -292,8 +292,8 @@ final class ChatRuntime {
             }
             let url = staging.appendingPathComponent(file.id.uuidString)
             try file.data.write(to: url, options: .atomic)
-            let fd = Darwin.open(url.path, O_RDONLY | O_NONBLOCK | O_CLOEXEC)
-            guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+            let fd = Darwin.open(url.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
+            guard fd >= 0 else { throw POSIXError(.EIO) }
             let mime = file.isImage
                 ? (file.data.starts(with: [0x89, 0x50, 0x4E, 0x47]) ? "image/png" : "image/jpeg")
                 : (UTType(filenameExtension: (file.name as NSString).pathExtension)?.preferredMIMEType ?? "application/octet-stream")
@@ -412,7 +412,7 @@ final class ChatRuntime {
                     let fresh = records[id]?.take(batch.events) ?? []
                     records[id]?.summary.noteReplies(in: fresh, isViewed: id == viewedChat)
                     ConversationJournal.note(fresh, session: records[id]?.sessionID)
-                    let echoed = settlingSending(in: id, against: fresh)
+                    let echoed = settleSending(in: id, against: fresh)
                     let builds = CompletedBuilds.count(in: fresh)
                     if builds > 0 {
                         onBuildsCompleted?(builds)
@@ -422,14 +422,15 @@ final class ChatRuntime {
                             adopt(ChatAdoption.record(opened: event.payload, parent: parent, records: Array(records.values)))
                         }
                     }
-                    let dropped = fresh.filter { $0.kind == "queuedDropped" }
+                    let dropped = fresh.filter { $0.kind == "queueDropped" }
                         // persisted-read: one event's field, nothing written back from it
                         .flatMap { (try? $0.payload?["ids"]?.decode([UUID].self)) ?? [] }
                     if !dropped.isEmpty, let events = records[id]?.events, let draft = records[id]?.draft,
                        let returned = DroppedMessages.returning(Set(dropped), from: events, to: draft, attachment: { self.attachment($0, in: id) })
                     {
                         records[id]?.draft = returned.draft
-                        onDraftRestored?(id, returned)
+                        onDraftRestored?(id)
+                        onUnsentReturned?(id, returned)
                     }
                     if let title = batch.events.last(where: { $0.kind == "title" })?.payload?["text"]?.stringValue {
                         records[id]?.summary.suggestTitle(title)
@@ -454,6 +455,22 @@ final class ChatRuntime {
                     if !batch.events.isEmpty || turnMoved {
                         changed(id, urgent: turnMoved || batch.finished)
                     }
+                    if batch.finished {
+                        if let end = records[id]?.missedEnd(of: batch, isWorking: runsTurn) {
+                            var event = batch.events.last { $0.seq == end }
+                            if event == nil {
+                                event = await (try? ApelinService.app.attach(task, afterSeq: EventSeq(end.rawValue - 1), waitMilliseconds: 0).events.first)
+                            }
+                            if records[id]?.task == task {
+                                records[id]?.takeMissedEnd(event, at: end)
+                                if records[id]?.isSending == true {
+                                    records[id]?.summary.isWorking = true
+                                }
+                                changed(id)
+                            }
+                        }
+                        return
+                    }
                 } catch let error as ApelinError where error.code == .notFound {
                     let isSending = records[id]?.isSending == true
                     records[id]?.summary.isWorking = isSending
@@ -466,7 +483,7 @@ final class ChatRuntime {
     }
 
     @discardableResult
-    private func settlingSending(in id: UUID, against events: [TaskEvent]) -> Bool {
+    private func settleSending(in id: UUID, against events: [TaskEvent]) -> Bool {
         guard let draftID = records[id]?.draft.id, let echoed = records[id]?.takeEchoed(by: events) else { return false }
         for (draft, event) in echoed {
             // persisted-read: one event's field, nothing written back from it
@@ -508,7 +525,7 @@ final class ChatRuntime {
         } else if saves[id]?.deferred == nil {
             saves[id, default: SaveSlot()].deferred = Task { [weak self] in
                 try? await Task.sleep(until: due)
-                guard let self, !Task.isCancelled, records[id] != nil else { return }
+                guard !Task.isCancelled, let self else { return }
                 saves[id]?.deferred = nil
                 write(id)
             }

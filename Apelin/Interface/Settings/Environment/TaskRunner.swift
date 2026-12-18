@@ -63,17 +63,19 @@ enum TaskRunner {
 
     static func runProviderProgress<T>(
         title: String.LocalizationValue, message: String.LocalizationValue = "",
-        cancellable: (@MainActor () async -> Void)? = nil,
-        cancel: (@MainActor () async -> Void)? = nil,
+        from presenter: UIViewController, cancel: (@MainActor () async -> Void)? = nil,
         operation: @escaping @MainActor () async throws -> T,
-    ) async throws -> T where T: Sendable {
-        try await withTaskCancellationHandler {
-            try await operation()
-        } onCancel: {
-            if let cancel {
-                Task { @MainActor in await cancel() }
+    ) async throws -> T {
+        if let cancel {
+            return try await ProgressCard.run(title: String(localized: title), message: String(localized: message), cancellable: true, from: presenter) { _ in
+                try await withTaskCancellationHandler { try await operation() } onCancel: { Task { @MainActor in await cancel() } }
             }
         }
+        let indicator = AlertProgressIndicatorViewController(title: title, message: message)
+        await withCheckedContinuation { c in presenter.present(indicator, animated: true) { c.resume() } }
+        let result = await Task { try await operation() }.result
+        await withCheckedContinuation { c in indicator.progressContext.dispose { c.resume() } }
+        return try result.get()
     }
 
     static func detailMenuItems(
@@ -81,7 +83,7 @@ enum TaskRunner {
         anchor: @escaping () -> UIBarButtonItem, onRemove: @escaping () -> Void,
     ) -> [UIMenuElement] {
         [
-            UIAction(title: String(localized: "Show in Filza"), image: UIImage(systemName: "folder")) { [weak presenter] _ in presenter?.revealInFilza(path: path) },
+            UIAction(title: String(localized: "Show in Fila").replacingOccurrences(of: "Fila", with: "Filza"), image: UIImage(systemName: "folder")) { [weak presenter] _ in presenter?.revealInFilza(path: path) },
             UIAction(title: String(localized: "Export…"), image: UIImage(systemName: "square.and.arrow.up")) { [weak presenter] _ in
                 guard let presenter else { return }
                 TransferExporter.confirmAndExport(kind: kind, id: id, name: name, from: presenter, anchor: anchor())
@@ -103,8 +105,8 @@ class EnvironmentListController: FormTableController {
         NotificationCenter.default.addObserver(self, selector: #selector(environmentDidChange), name: TransferOpener.environmentChanged, object: nil)
     }
 
-    override func viewDidAppear(_ animated: Bool) {
-        super.viewDidAppear(animated)
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
         reloadItems()
     }
 
@@ -131,7 +133,7 @@ class EnvironmentListController: FormTableController {
 /// Shared base for `ToolchainCatalogController` and `SDKCatalogController`.
 class CatalogListController: FormTableController {
     var loader: Task<Void, Never>?
-    @objc private dynamic var catalogRowHeight: CGFloat {
+    @objc dynamic var catalogRowHeight: CGFloat {
         UITableView.automaticDimension
     }
 
@@ -143,13 +145,13 @@ class CatalogListController: FormTableController {
 
     @objc dynamic func reloadDynamicType() {}
 
-    override func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat {
+    override func tableView(_: UITableView, heightForRowAt _: IndexPath) -> CGFloat {
         catalogRowHeight
     }
 
-    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
-        super.traitCollectionDidChange(previousTraitCollection)
-        if previousTraitCollection?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
+    override func traitCollectionDidChange(_ previous: UITraitCollection?) {
+        super.traitCollectionDidChange(previous)
+        if previous?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
             reloadDynamicType()
         }
     }
