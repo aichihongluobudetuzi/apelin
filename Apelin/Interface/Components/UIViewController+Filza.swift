@@ -7,7 +7,7 @@ extension UIViewController {
         UIApplication.shared.open(url) { [weak self] opened in
             guard !opened else { return }
             self?.presentConfirmation(
-                title: "Install Filza",
+                title: String.LocalizationValue(String(localized: "Install Fila").replacingOccurrences(of: "Fila", with: "Filza")),
                 message: "Install or update the required app with your preferred package manager, then try again.",
                 confirmTitle: "Open Irisin",
             ) {
