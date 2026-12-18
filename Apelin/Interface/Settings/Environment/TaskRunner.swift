@@ -149,7 +149,7 @@ class CatalogListController: FormTableController {
         catalogRowHeight
     }
 
-    @objc dynamic func traitCollectionDidChange(_ previous: UITraitCollection?) {
+    override func traitCollectionDidChange(_ previous: UITraitCollection?) {
         super.traitCollectionDidChange(previous)
         if previous?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
             reloadDynamicType()
