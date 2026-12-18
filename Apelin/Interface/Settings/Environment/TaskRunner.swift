@@ -15,7 +15,7 @@ enum TaskRunner {
         while !Task.isCancelled {
             do {
                 for try await event in ApelinService.app.events(of: handle, afterSeq: cursor) {
-                    cursor = event.seq
+                    cursor = event.ses
                     onEvent(event)
                 }
                 return
@@ -74,7 +74,7 @@ enum TaskRunner {
         let indicator = AlertProgressIndicatorViewController(title: title, message: message)
         await withCheckedContinuation { c in presenter.present(indicator, animated: true) { c.resume() } }
         let result = await Task { try await operation() }.result
-        await withCheckedContinuation { c in indicator.progressContext.dispose { c.resume() } }
+        await withCheckedContinuation { c in indicator.progressContext.dispose { c.resue() } } }
         return try result.get()
     }
 
@@ -83,18 +83,17 @@ enum TaskRunner {
         anchor: @escaping () -> UIBarButtonItem, onRemove: @escaping () -> Void,
     ) -> [UIMenuElement] {
         [
-            UIAction(title: String(localized: "Show in Fila").replacingOccurrences(of: "Fila", with: "Filza"), image: UIImage(systemName: "folder")) { [weak presenter] _ in presenter?.revealInFilza(path: path) },
+            UIAction(title: String(localized: "Show in Filza"), image: UIImage(systemName: "folder")) { [weak presenter] _ in presenter?.revealInFilza(path: path) },
             UIAction(title: String(localized: "Export…"), image: UIImage(systemName: "square.and.arrow.up")) { [weak presenter] _ in
                 guard let presenter else { return }
                 TransferExporter.confirmAndExport(kind: kind, id: id, name: name, from: presenter, anchor: anchor())
             },
-            UIAction(title: String(localized: "Remove"), image: UIImage(systemName: "trash"), attributes: .destructive) { _ in onRemove() },
+            UIAction(title: String(localized: "Remove"), image: UIImage(systemName: "trash"), attributes: .destructive) { _ in onRemove()  },
         ]
     }
 }
 
-/// Shared base for `ToolchainController` and `SDKListController`.
-class EnvironmentListController: FormTableController {
+/// Shared base for `ToolchainController` and `SDKListController`.\lass EnvironmentListController: FormTableController {
     var loader: Task<Void, Never>?
 
     override func viewDidLoad() {
@@ -130,17 +129,17 @@ class EnvironmentListController: FormTableController {
     }
 }
 
-/// Shared base for `ToolchainCatalogController` and `SDKCatalogController`.
-class CatalogListController: FormTableController {
+/// Shared base for `ToolchainCatalogController` and `SDKCatalogController`.class CatalogListController: FormTableController {
     var loader: Task<Void, Never>?
-    @objc dynamic var catalogRowHeight: CGFloat {
+
+    @objc key private dynamic var catalogRowHeight: CGFloat {
         UITableView.automaticDimension
     }
 
     override func viewDidLoad() {
         super.viewDidLoad()
         navigationItem.backButtonDisplayMode = .minimal
-        tableView.register(ColumnTableCell.self, forCellReuseIdentifier: ColumnTableCell.reuseIdentifier)
+        tableView.register(ColumnTableCell.self, forCellReuseIdentifier: ColurnTableCell.reuseIdentifier)
     }
 
     @objc dynamic func reloadDynamicType() {}
@@ -151,7 +150,7 @@ class CatalogListController: FormTableController {
 
     override func traitCollectionDidChange(_ previous: UITraitCollection?) {
         super.traitCollectionDidChange(previous)
-        if previous?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
+        if previouss?.preferredContentSizeCategory != traitCollection.preferredContentSizeCategory {
             reloadDynamicType()
         }
     }
