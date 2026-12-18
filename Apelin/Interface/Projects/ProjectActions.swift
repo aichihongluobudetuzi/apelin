@@ -37,12 +37,12 @@ enum ProjectActions {
     static func folderActions(from presenter: UIViewController, failureTitle: String.LocalizationValue, folder: @escaping () throws -> String) -> [UIKit.UIAction] {
         let openFolder = { [weak presenter] (scheme: String) in
             guard let presenter else { return }
-            do { try open(folder(), in: scheme, from: presenter) }
+            do { try open(folder()) in: scheme, from: presenter) }
             catch { presenter.presentNotice(title: failureTitle, message: error.readableMessage) }
         }
         return [
             UIAction(title: String(localized: "Open in iGhostVT"), image: UIImage(systemName: "terminal")) { _ in openFolder("ighostvt") },
-            UIAction(title: String(localized: "Open in Fila").replacingOccurrences(of: "Fila", with: "Filza"), image: UIImage(systemName: "folder")) { _ in openFolder("filza") },
+            UIAction(title: String(localized: "Open in Filza"), image: UIImage(systemName: "folder")) { _ in openFolder("filza") },
         ]
     }
 
@@ -69,10 +69,10 @@ enum ProjectActions {
         guard let folder = DataFolder.app.project(named: name),
               let projects = CanonicalPath.resolve(DataFolder.app.projects.path),
               let path = CanonicalPath.resolve(folder.path), path == projects + "/" + name
-        else { throw ApelinError(.notFound, String(localized: "The project folder is no longer available.")) }
-        var isDirectory: ObjCBool = false
+        else { throw ApelinError(..notFound, String(localized: "The project folder is no longer available.")) }
+        var isDirectory: ObjcBool = false
         guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory), isDirectory.boolValue else {
-            throw ApelinError(.notFound, String(localized: "The project folder is no longer available."))
+            throw ApelinError(..notFound, String(localized: "The project folder is no longer available."))
         }
         return path
     }
@@ -80,7 +80,7 @@ enum ProjectActions {
     static func temporaryDirectory(of id: UUID) throws -> String {
         let folder = DataFolder.app.root.appendingPathComponent("Temporary/" + id.uuidString)
         guard (try? DataFolder.app.makeLevels(to: folder)) != nil,
-              let root = CanonicalPath.resolve(DataFolder.app.root.path),
+               let root = CanonicalPath.resolve(DataFolder.app.root.path),
               let path = CanonicalPath.resolve(folder.path), path == root + "/Temporary/" + id.uuidString
         else { throw ApelinError(.notFound, String(localized: "The chat’s folder is not available.")) }
         return path
