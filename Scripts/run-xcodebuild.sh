@@ -7,19 +7,16 @@ raw_log="$(mktemp -t "apelin-${label//\//_}.raw.XXXXXX.log")"
 log="$(mktemp -t "apelin-${label//\//_}.XXXXXX.log")"
 trap 'rm -f "$raw_log" "$log"' EXIT
 
-if xcodebuild "$@" >"$raw_log" 2>&1; then
-    xcode_status=0
+if command -v xcbeautify >/dev/null 2>&1; then
+    xcodebuild "$@" 2>&1 | tee "$raw_log" | xcbeautify --disable-colored-output --disable-logging
+    pipeline_status=("${PIPESTATUS[@]}")
 else
-    xcode_status=$?
+    xcodebuild "$@" 2>&1 | tee "$raw_log"
+    pipeline_status=("${PIPESTATUS[@]}")
 fi
+xcode_status="${pipeline_status[0]}"
 
 perl -pe 's/\r/\n/g; s/\x08//g; s/\x04//g' "$raw_log" >"$log"
-
-if command -v xcbeautify >/dev/null 2>&1; then
-    xcbeautify --disable-colored-output --disable-logging <"$log"
-else
-    cat "$log"
-fi
 
 error_pattern='(^|[[:space:]])error:|^\*\* (BUILD|TEST|ARCHIVE|CLEAN|ANALYZE) FAILED \*\*|^Testing failed:|^Failing tests:'
 # SwiftPM logs a benign fallback when its optional repository cache races

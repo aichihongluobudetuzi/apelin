@@ -37,7 +37,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          echo "DERIVED_DATA=$RUNNER_TEMP/apelin-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_ENV"
+          echo "DERIVED_DATA=$RUNNER_TEMP/apelin-deriveddata" >> "$GITHUB_ENV"
 
       - name: Check out repository
         uses: actions/checkout@v4
@@ -50,6 +50,17 @@ jobs:
           xcodebuild -version
           echo "iPhoneOS SDK $(xcrun --sdk iphoneos --show-sdk-version)"
 
+      # Restoring DerivedData lets Xcode reuse object files and Swift modules
+      # from the latest compatible build. The commit suffix saves an updated
+      # cache after every run; restore-keys falls back to the previous commit.
+      - name: Restore Xcode build cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/apelin-deriveddata
+          key: apelin-deriveddata-${{ runner.os }}-xcode-27.1-${{ hashFiles('Apelin.xcodeproj/project.pbxproj', '**/Package.resolved') }}-${{ github.sha }}
+          restore-keys: |
+            apelin-deriveddata-${{ runner.os }}-xcode-27.1-${{ hashFiles('Apelin.xcodeproj/project.pbxproj', '**/Package.resolved') }}-
+
       - name: Install packaging dependencies
         shell: bash
         run: |
@@ -61,14 +72,16 @@ jobs:
             brew install "${formulae[@]}"
           fi
 
-      # Build Apelin once and package only the two bootstrap variants.
-      - name: Build and verify Apelin Debian packages
+      # Compile once; packaging the two bootstrap variants reuses these products.
+      - name: Compile Apelin
         shell: bash
-        run: |
-          set -euo pipefail
-          make build CONFIGURATION=Release SKIP_HARNESS=1 DERIVED_DATA="$DERIVED_DATA" BUILD_NUMBER="$GITHUB_RUN_NUMBER"
-          make --no-print-directory _package FLAVOR=roothide CONFIGURATION=Release DERIVED_DATA="$DERIVED_DATA" BUILD_NUMBER="$GITHUB_RUN_NUMBER"
-          make --no-print-directory _package FLAVOR=rootless CONFIGURATION=Release DERIVED_DATA="$DERIVED_DATA" BUILD_NUMBER="$GITHUB_RUN_NUMBER"
+        run: make build CONFIGURATION=Release SKIP_HARNESS=1 DERIVED_DATA="$DERIVED_DATA" BUILD_NUMBER="$GITHUB_RUN_NUMBER"
+
+      - name: Package rootless (arm64)
+        run: make --no-print-directory _package FLAVOR=rootless CONFIGURATION=Release DERIVED_DATA="$DERIVED_DATA" BUILD_NUMBER="$GITHUB_RUN_NUMBER"
+
+      - name: Package roothide (arm64e)
+        run: make --no-print-directory _package FLAVOR=roothide CONFIGURATION=Release DERIVED_DATA="$DERIVED_DATA" BUILD_NUMBER="$GITHUB_RUN_NUMBER"
 
       - name: Write checksums
         shell: bash
