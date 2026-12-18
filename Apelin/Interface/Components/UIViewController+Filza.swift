@@ -7,8 +7,8 @@ extension UIViewController {
         UIApplication.shared.open(url) { [weak self] opened in
             guard !opened else { return }
             self?.presentConfirmation(
-                title: String(localized: "Install Filza"),
-                message: String(localized: "Install or update the required app with your preferred package manager, then try again."),
+                title: "Install Filza",
+                message: "Install or update the required app with your preferred package manager, then try again.",
                 confirmTitle: "Open Irisin",
             ) {
                 guard let irisin = URL(string: "irisin://package/com.tigisoftware.filza64bit") else { return }
