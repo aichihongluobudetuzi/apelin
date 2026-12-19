@@ -69,8 +69,6 @@ struct KeyField: Sendable, Equatable {
     var field: AgentSignInField
     var required: Bool
     var defaultValue, placeholder: String?
-    /// Offered values for a field the form shows as a picker instead of a text field.
-    var choices: [String]?
     var secure: Bool {
         field == .apiKey
     }
@@ -94,8 +92,8 @@ enum SignInKeyForms {
         Form(provider: .openAICompatible, fields: [
             KeyField(field: .apiKey, required: true),
             KeyField(field: .baseURL, required: true, placeholder: "https://…"),
-            KeyField(field: .apiProtocol, required: false, defaultValue: OpenAICompatibleProtocol.fallback.rawValue, choices: OpenAICompatibleProtocol.allCases.map(\.rawValue)),
             KeyField(field: .defaultModel, required: true),
+            KeyField(field: .apiFormat, required: false, defaultValue: AgentOpenAICompatibleAPI.chatCompletions.rawValue),
         ]),
     ]
 

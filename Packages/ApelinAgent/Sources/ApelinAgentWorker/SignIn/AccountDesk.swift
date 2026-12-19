@@ -103,7 +103,10 @@ actor AccountDesk {
         for field in provider.keyFields {
             if field.field == .apiKey {
                 values[field.field.rawValue] = credentials.access
-            } else if case let .string(value)? = credentials.extras[field.field.rawValue] {
+            } else if case let .string(value)? = credentials.extras[field.field.rawValue],
+                      !value.isEmpty,
+                      field.field != .apiFormat || AgentOpenAICompatibleAPI(rawValue: value) != nil
+            {
                 values[field.field.rawValue] = value
             } else if let value = field.defaultValue {
                 values[field.field.rawValue] = value
@@ -257,8 +260,8 @@ actor AccountDesk {
                 else { throw ApelinError(.badRequest, "Enter a valid HTTP or HTTPS address.") }
             case .defaultModel:
                 guard value.count <= 256, !value.unicodeScalars.contains(where: Self.isSpaceOrControl) else { throw ApelinError(.badRequest, "Enter a valid model ID without spaces or line breaks.") }
-            case .apiProtocol:
-                guard OpenAICompatibleProtocol(rawValue: value) != nil else { throw ApelinError(.badRequest, "Choose Chat Completions or Responses as the endpoint's API protocol.") }
+            case .apiFormat:
+                guard AgentOpenAICompatibleAPI(rawValue: value) != nil else { throw ApelinError(.badRequest, "Choose a supported API format.") }
             case .callbackURL:
                 throw ApelinError(.badRequest, "\(provider.rawValue) does not ask for \(field.field.rawValue)")
             }
@@ -272,7 +275,7 @@ actor AccountDesk {
         case .apiKey: "Enter an API key."
         case .baseURL: "Enter the endpoint address."
         case .defaultModel: "Enter a model ID."
-        case .apiProtocol: "Choose the endpoint's API protocol."
+        case .apiFormat: "Choose an API format."
         case .callbackURL: "Paste the address the browser opened."
         }
     }
@@ -283,7 +286,7 @@ actor AccountDesk {
 
     static func apiKeyCredentials(_ values: [AgentSignInField: String]) -> OAuthCredentials {
         var credentials = OAuthCredentials(access: values[.apiKey] ?? "", refresh: "", expires: .max)
-        for field in [AgentSignInField.baseURL, .defaultModel, .apiProtocol] {
+        for field in [AgentSignInField.baseURL, .defaultModel, .apiFormat] {
             if let value = values[field] {
                 credentials.extras[field.rawValue] = .string(value)
             }
@@ -346,9 +349,6 @@ actor AccountDesk {
                 }
                 if let value = field.placeholder {
                     entry["placeholder"] = .string(value)
-                }
-                if let choices = field.choices {
-                    entry["choices"] = .array(choices.map { .string($0) })
                 }
                 return .object(entry)
             })]))

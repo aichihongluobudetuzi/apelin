@@ -7,8 +7,6 @@ struct SignInProgress {
         var field: AgentSignInField
         var required, secure: Bool
         var defaultValue, placeholder: String?
-        /// Offered values for a field the form shows as a picker instead of a text field.
-        var choices: [String]?
     }
 
     enum Step: Equatable {
@@ -42,14 +40,9 @@ struct SignInProgress {
             guard case let .array(entries)? = payload?["fields"] else { return }
             step = .keys(entries.compactMap { entry in
                 guard let key = entry["key"]?.stringValue, let field = AgentSignInField(rawValue: key) else { return nil }
-                var choices: [String]?
-                if case let .array(values)? = entry["choices"] {
-                    choices = values.compactMap(\.stringValue)
-                }
                 return KeyField(
                     field: field, required: entry["required"] == .bool(true), secure: entry["secure"] == .bool(true),
                     defaultValue: entry["defaultValue"]?.stringValue, placeholder: entry["placeholder"]?.stringValue,
-                    choices: choices,
                 )
             })
         case TaskEvent.stateKind:

@@ -7,7 +7,7 @@ extension AgentProvider {
         case .githubCopilot: (String(localized: "GitHub Copilot"), "ProviderGitHubCopilot", String(localized: "Sign in with the GitHub account that has your Copilot subscription."))
         case .anthropicOAuth: (String(localized: "Claude Code"), "ProviderClaude", String(localized: "Sign in with your Claude Pro or Max plan."))
         case .anthropic: (String(localized: "Anthropic API"), "ProviderAnthropicAPI", String(localized: "Use an API key from the Anthropic Console."))
-        case .openAICompatible, .openAICompatibleEndpoint: (String(localized: "OpenAI-Compatible API"), "ProviderOpenAICompatible", String(localized: "Use an endpoint that supports the OpenAI Chat Completions API."))
+        case .openAICompatible, .openAICompatibleEndpoint: (String(localized: "OpenAI-Compatible API"), "ProviderOpenAICompatible", String(localized: "Use an endpoint that supports the OpenAI Chat Completions or Responses API."))
         case .openAICodex: (String(localized: "ChatGPT Codex"), "ProviderChatGPTCodex", String(localized: "Sign in with your ChatGPT Plus or Pro plan."))
         case .cursor: (String(localized: "Cursor"), "ProviderCursor", String(localized: "Sign in with your Cursor subscription."))
         case .devin: (String(localized: "Devin"), "ProviderDevin", String(localized: "Sign in with your Devin or Windsurf subscription."))
@@ -60,33 +60,20 @@ extension AgentSignInMethod {
 extension AgentSignInField {
     var title: String {
         switch self {
-        case .apiKey: return String(localized: "API Key")
-        case .baseURL: return String(localized: "Base URL")
-        case .defaultModel: return String(localized: "Model")
-        case .apiProtocol:
-            let language = Locale.preferredLanguages.first ?? "en"
-            if language.hasPrefix("zh-Hant") || language.hasPrefix("zh-TW") || language.hasPrefix("zh-HK") {
-                return "API 協定"
-            }
-            if language.hasPrefix("zh") {
-                return "API 协议"
-            }
-            return String(localized: "API Protocol")
-        case .callbackURL: return String(localized: "Redirect Address")
+        case .apiKey: String(localized: "API Key")
+        case .baseURL: String(localized: "Base URL")
+        case .defaultModel: String(localized: "Model")
+        case .callbackURL: String(localized: "Redirect Address")
+        case .apiFormat: String(localized: "API Format")
         }
     }
 }
 
-extension OpenAICompatibleProtocol {
+extension AgentOpenAICompatibleAPI {
     var title: String {
         switch self {
         case .chatCompletions: String(localized: "Chat Completions")
         case .responses: String(localized: "Responses")
         }
-    }
-
-    /// The label for a value a sign-in form was offered, falling back to the raw value.
-    static func title(of rawValue: String) -> String {
-        OpenAICompatibleProtocol(rawValue: rawValue)?.title ?? rawValue
     }
 }

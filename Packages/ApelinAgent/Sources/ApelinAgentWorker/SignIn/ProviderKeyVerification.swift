@@ -16,25 +16,20 @@ enum ProviderKeyVerification {
                         throw ApelinError(.badRequest, "The provider could not be configured.")
                     }
                     let auth = try await resolved.authResolver?(resolved.model, nil)
-                    let verificationMaxTokens = resolved.model.api == "openai-responses" ? 256 : 32
                     let response = try await complete(
                         model: resolved.model,
                         context: Context(messages: [.user(UserMessage(text: "Reply with OK."))]),
-                        options: StreamOptions(maxTokens: verificationMaxTokens, maxRetryDelayMs: 0, resolvedAuth: auth, cancellation: cancellation, verbose: false),
+                        options: StreamOptions(maxTokens: 32, maxRetryDelayMs: 0, resolvedAuth: auth, cancellation: cancellation, verbose: false),
                     )
                     try Task.checkCancellation()
                     let hasContent = response.content.contains {
                         switch $0 {
-                        case let .text(text): !text.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                        case let .thinking(thinking): !thinking.thinking.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        case let .text(text): !text.text.isEmpty
+                        case let .thinking(thinking): !thinking.thinking.isEmpty
                         default: false
                         }
                     }
-                    // A larger budget lets reasoning-heavy Responses models return a
-                    // visible answer. Keep terminal-state validation strict: partial
-                    // output followed by cancellation or a provider error is not success.
-                    let acceptedStop = response.stopReason == .stop || response.stopReason == .length
-                    guard acceptedStop && hasContent else {
+                    guard response.stopReason == .stop || response.stopReason == .length, hasContent else {
                         throw ApelinError(.unavailable, "The provider returned no response.")
                     }
                 } onCancel: {

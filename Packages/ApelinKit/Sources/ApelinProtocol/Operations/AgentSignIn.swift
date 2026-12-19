@@ -18,29 +18,15 @@ public struct AgentCredentialImportResponse: Codable, Sendable, Equatable {
 
 public enum AgentSignInMethod: String, Codable, Sendable { case deviceCode, browser, apiKey }
 
+public enum AgentOpenAICompatibleAPI: String, Codable, Sendable, CaseIterable {
+    case chatCompletions
+    case responses
+}
+
 public enum AgentSignInField: String, Codable, Sendable, CaseIterable {
     case apiKey
     case baseURL = "baseUrl"
-    case defaultModel, callbackURL
-    /// Which OpenAI-compatible wire protocol a custom endpoint speaks.
-    case apiProtocol
-}
-
-/// The wire protocol a custom OpenAI-compatible endpoint is spoken to with.
-/// Persisted as the `apiProtocol` credential extra, so a later sign-in can read
-/// the choice back; kwwk's own compatible form only ever registers Chat
-/// Completions, so a `.responses` endpoint is registered by Apelin instead.
-public enum OpenAICompatibleProtocol: String, Codable, Sendable, CaseIterable {
-    case chatCompletions = "chat-completions"
-    case responses
-
-    public static let extraKey = AgentSignInField.apiProtocol.rawValue
-    public static let fallback = OpenAICompatibleProtocol.chatCompletions
-
-    /// The protocol an endpoint's saved credentials ask for, Chat Completions when unset.
-    public static func stored(rawValue: String?) -> OpenAICompatibleProtocol {
-        rawValue.flatMap(OpenAICompatibleProtocol.init(rawValue:)) ?? fallback
-    }
+    case defaultModel, callbackURL, apiFormat
 }
 
 public struct AgentAccount: Codable, Sendable, Equatable {
