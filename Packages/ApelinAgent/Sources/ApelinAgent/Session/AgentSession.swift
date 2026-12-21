@@ -48,6 +48,8 @@ actor AgentSession {
     private var ownCalls: [String: (tool: AgentToolName, arguments: KWWKAI.JSONValue)] = [:]
     private var output = OutputTally()
     private var runFailure: ApelinError.Reason?
+    /// Unlike `runFailure`, this also covers thrown failures without a user-facing classification.
+    private var runHadFailure = false
 
     static let maximumTitleMisses = 3
     static let maximumSkillProblemEvents = 3
@@ -170,19 +172,19 @@ actor AgentSession {
     }
 
     func configure(provider: ProviderConfiguration, thinking: ThinkingLevel, serviceTier: ServiceTier? = nil, modelLimits: AgentModelLimits? = nil, credentials: any CredentialSource) async throws {
-        guard runTask == nil else { return }
+        guard runTask == nil, compaction == nil else { return }
         let stored = try await ProviderResolver.storedCredentials(provider, in: credentials)
         let model: Model
         if provider == resolvedFrom.provider, stored == resolvedFrom.credentials {
             model = resolvedModel
         } else {
             let resolved = try await ProviderResolver.resolve(provider, credentials: credentials, network: configuration.network)
-            guard runTask == nil else { return }
+            guard runTask == nil, compaction == nil else { return }
             agent.authResolver = resolved.authResolver
             resolvedFrom = (provider, resolved.credentials)
             model = resolved.model
         }
-        guard runTask == nil else { return }
+        guard runTask == nil, compaction == nil else { return }
         agent.state.thinkingLevel = thinking
         agent.state.serviceTier = serviceTier
         useModel(model, limits: modelLimits)
@@ -647,6 +649,7 @@ actor AgentSession {
         case .agentStart:
             output = OutputTally()
             runFailure = nil
+            runHadFailure = false
             journal.runStarted(model: agent.state.model, messages: agent.state.messages.count)
         case let .messageStart(message):
             switch message {
@@ -680,16 +683,16 @@ actor AgentSession {
                 journal.replyFailed(assistant)
                 let reason = assistant.providerFailure.flatMap { FailureReason.of($0, hasRoute: hasRoute) }
                 runFailure = reason
+                runHadFailure = true
                 await record(.error(message: assistant.errorMessage.map(ErrorDescription.localized) ?? "The model provider returned an error. Try again.", reason: reason))
             }
         case .streamRewind: journal.replyDiscarded(); await record(.messageDiscarded)
         case let .streamRetry(attempt, delayMs, reason): journal.retrying(attempt: attempt, delayMs: delayMs, reason: reason); await record(.reconnecting)
-        case let .compactStart(messagesCount, usage): journal.compactionStarted(.automatic, model: agent.state.model, messages: messagesCount, usage: usage)
+        case let .compactStart(messagesCount, usage):
+            journal.compactionStarted(.automatic, model: agent.state.model, messages: messagesCount, usage: usage)
+            await record(.compactionStarted)
         case let .compactEnd(outcome):
-            journal.compactionEnded(outcome, usage: contextUsage, nativeSummary: goesOnFromNativeSummary, stopped: aborted)
-            if case .compacted = outcome {
-                snapshotStale = true
-            }
+            _ = await finishCompaction(outcome, stopped: aborted)
         case let .toolExecutionStart(id, name, args):
             if let tool = AgentToolName(rawValue: name), Self.ownChangeTools.contains(tool) {
                 ownCalls[id] = (tool, args)
@@ -759,6 +762,7 @@ actor AgentSession {
     private func recordRunError(_ error: Error) async {
         guard !aborted else { return }
         journal.runFailed(error.localizedDescription)
+        runHadFailure = true
         let reason = FailureReason.of(error, hasRoute: hasRoute)
         runFailure = reason
         await record(.error(message: ErrorDescription.localized(error.localizedDescription), reason: reason))
@@ -766,12 +770,14 @@ actor AgentSession {
 
     private func runEnded(carrying carried: [UUID] = []) async {
         runEnding = true
-        let failed = if case let .assistant(message)? = agent.state.messages.last {
+        let assistantFailed = if case let .assistant(message)? = agent.state.messages.last {
             message.stopReason == .error
         } else {
             false
         }
+        let failed = runHadFailure || assistantFailed
         let reason: FinishReason = aborted ? .aborted : (failed ? .failed : .completed)
+        runHadFailure = failed
         // Carry over undrained queued messages unless aborted, stalled on the same queue, or out of quota (#67).
         let waiting = queued.map(\.id)
         let next = aborted || waiting == carried || runFailure == .quota ? [] : waiting
@@ -784,6 +790,31 @@ actor AgentSession {
         await record(.finished(reason: reason))
         runTask = next.isEmpty || aborted ? nil : carryOver(next)
         runEnding = false
+        if next.isEmpty, reason == .completed, !runHadFailure, !aborted {
+            startAutomaticCompactionIfNeeded()
+        }
+    }
+
+    /// Compacts after a successful turn settles, so the user can continue from a compacted
+    /// transcript without first hitting the provider's context limit on the next request.
+    private func startAutomaticCompactionIfNeeded() {
+        guard runTask == nil, compaction == nil,
+              agent.state.messages.count >= agentCompactMinMessages,
+              let threshold = agent.compaction?.threshold, threshold.isFinite, threshold > 0
+        else { return }
+        let usage = requestUsage
+        guard usage.window > 0, usage.ratio >= threshold else { return }
+
+        let (agent, sessionID) = (self.agent, id)
+        journal.compactionStarted(.automatic, model: agent.state.model, messages: agent.state.messages.count, usage: usage)
+        compaction = Task { [weak self] in
+            guard let self else { return }
+            await self.record(.compactionStarted)
+            let outcome = await (try? agent.withMaintenance { cancellation in
+                await Self.compactAgent(agent, sessionID: sessionID, cancellation: cancellation)
+            }) ?? .refusedAgentBusy
+            await self.compactionEnded(outcome)
+        }
     }
 
     private func carryOver(_ ids: [UUID]) -> Task<Void, Never> {
